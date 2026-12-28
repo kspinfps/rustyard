@@ -1,0 +1,14 @@
+name = "RustySteel"
+repository = "https://github.com/finnwasabi/rustysteel"
+category = "productivity"
+gui = true
+keywords = ["equalizer", "noise suppression", "soundboard", "voice changer", "virtual surround", "chatmix", "instant replay"]
+alternatives_to = [
+  { name = "steelseries-gg", relation = "partial", notes = "Covers Sonar's sound channels, equaliser, virtual surround, ChatMix and microphone cleanup, and Moments' clips with separate sound tracks and an editor. Missing: lights and settings of SteelSeries mice, keyboards and headsets, Streamer mode and HDR recording. The sound channels need the driver that comes with Steam or SteelSeries GG. It is a new project. Keep SteelSeries GG for SteelSeries hardware or Streamer mode. Compared from documentation, not side by side.", compared_on = "windows", checked = "2026-12-28" },
+]
+
+[install.windows]
+type = "exe"
+asset_pattern = "RustySteel-*-setup.exe"
+arches = ["x86_64"]
+emulation = false

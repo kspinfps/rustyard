@@ -2463,3 +2463,10 @@ name = "Roblox Studio"
 maker = "Roblox"
 apps = ["Roblox Studio"]
 os = ["windows", "macos"]
+
+[[incumbent]]
+id = "steelseries-gg"
+name = "SteelSeries GG"
+aliases = ["Sonar", "SteelSeries Sonar", "SteelSeries Moments"]
+apps = ["SteelSeries GG"]
+os = ["windows"]
