@@ -530,9 +530,7 @@ impl Rustyard {
     pub(super) fn suggested(&self) -> Vec<(&App, Listed<'_>)> {
         let os = self.host.platform.os;
         let fits = |app: &&App| app.manifest.kind == Kind::Application && app.supports(os);
-        self.found
-            .iter()
-            .flatten()
+        self.visible_programs()
             .filter_map(|f| {
                 f.alternatives.iter().find_map(|(id, rel, note)| {
                     let app = self.index.app(id).filter(fits)?;

@@ -935,6 +935,7 @@ impl Rustyard {
                         oxidize::scan(&index)
                             .into_iter()
                             .map(|f| Found {
+                                incumbent_id: f.incumbent.id.clone(),
                                 incumbent: f.incumbent.name.clone(),
                                 path: f.found_at.display().to_string(),
                                 commands: f.commands.clone(),
@@ -959,7 +960,17 @@ impl Rustyard {
             Message::Scanned(_) if self.walk.as_ref().is_some_and(onboard::Walk::scanned) => {}
             Message::Scanned(found) => {
                 self.found = Some(found);
+                self.keep_visible_picks();
                 self.walk_scanned();
+            }
+            Message::HideProgram(id) => {
+                self.config.hidden_programs.insert(id);
+                self.keep_visible_picks();
+                self.save_config();
+            }
+            Message::ShowHiddenPrograms => {
+                self.config.hidden_programs.clear();
+                self.save_config();
             }
             Message::Pick(id, on) => {
                 if on {

@@ -167,6 +167,7 @@ enum Leaving {
 
 #[derive(Debug, Clone)]
 struct Found {
+    incumbent_id: String,
     incumbent: String,
     path: String,
     commands: Vec<String>,
@@ -266,6 +267,8 @@ enum Message {
     Scanned(Vec<Found>),
     Present(Vec<oxidize::Present>),
     Pick(String, bool),
+    HideProgram(String),
+    ShowHiddenPrograms,
     SetTheme(ThemeChoice),
     SetLanguage(LanguageChoice),
     UsePackageManagers(bool),
@@ -1185,8 +1188,24 @@ impl Rustyard {
         self.pending = install::updates(&self.index, &self.receipts);
     }
 
+    fn visible_programs(&self) -> impl Iterator<Item = &Found> + Clone {
+        self.found
+            .iter()
+            .flatten()
+            .filter(|f| !self.config.hidden_programs.contains(&f.incumbent_id))
+    }
+
+    fn keep_visible_picks(&mut self) {
+        self.picked = self
+            .visible_programs()
+            .flat_map(|f| &f.alternatives)
+            .filter(|(id, ..)| self.picked.contains(id))
+            .map(|(id, ..)| id.clone())
+            .collect();
+    }
+
     fn old_names(&self, id: &str) -> Vec<String> {
-        let found = self.found.iter().flatten().filter_map(|f| {
+        let found = self.visible_programs().filter_map(|f| {
             let (_, rel, _) = f.alternatives.iter().find(|(a, ..)| a == id)?;
             Some((*rel, f.commands.as_slice()))
         });
@@ -1194,7 +1213,7 @@ impl Rustyard {
     }
 
     fn standing(&self, id: &str) -> (Relation, Option<String>) {
-        let listing = self.found.iter().flatten().filter_map(|f| {
+        let listing = self.visible_programs().filter_map(|f| {
             let (_, rel, note) = f.alternatives.iter().find(|(a, ..)| a == id)?;
             Some((f, *rel, note.as_deref()))
         });
@@ -1732,6 +1751,7 @@ mod tests {
         let mut app = opened();
         let first = app.index.apps[0].id().to_string();
         app.found = Some(vec![Found {
+            incumbent_id: "grep".into(),
             incumbent: "grep".into(),
             path: "/usr/bin/grep".into(),
             commands: vec!["grep".into()],
@@ -1768,6 +1788,7 @@ mod tests {
         let runs = |a: &&App| a.manifest.kind == Kind::Application && a.supports(os);
         let id = app.index.apps.iter().find(runs).unwrap().id().to_string();
         let found = |name: &str, commands: &[&str], rel, note: Option<&str>| Found {
+            incumbent_id: name.into(),
             incumbent: name.into(),
             path: format!("/usr/bin/{name}"),
             commands: commands.iter().map(|c| c.to_string()).collect(),
@@ -1828,6 +1849,7 @@ mod tests {
         let (first, second) = (ids.next().unwrap(), ids.next().unwrap());
         drop(ids);
         let found = |name: &str, alternatives: &[(&String, Relation)]| Found {
+            incumbent_id: name.into(),
             incumbent: name.into(),
             path: format!("/usr/bin/{name}"),
             commands: vec![name.into()],
@@ -1865,6 +1887,7 @@ mod tests {
         let (first, second) = (ids.next().unwrap(), ids.next().unwrap());
         drop(ids);
         let found = |name: &str, commands: &[&str], alternatives: &[(&String, Relation)]| Found {
+            incumbent_id: name.into(),
             incumbent: name.into(),
             path: format!("/usr/bin/{name}"),
             commands: commands.iter().map(|c| c.to_string()).collect(),
@@ -2002,6 +2025,7 @@ mod tests {
         let mut app = opened();
         let first = app.index.apps[0].id().to_string();
         app.found = Some(vec![Found {
+            incumbent_id: "grep".into(),
             incumbent: "grep".into(),
             path: "/usr/bin/grep".into(),
             commands: vec!["grep".into()],

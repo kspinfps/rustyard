@@ -172,9 +172,7 @@ impl Rustyard {
 
     fn scan_rows(&self) -> Vec<(String, Option<&App>)> {
         let os = self.host.platform.os;
-        self.found
-            .iter()
-            .flatten()
+        self.visible_programs()
             .map(|f| {
                 let app = f.alternatives.iter().find_map(|(id, ..)| {
                     self.index
