@@ -25,6 +25,7 @@ impl Rustyard {
                 LanguageChoice::System => t.ui_font(),
                 LanguageChoice::En => style::ui_font(Locale::En),
                 LanguageChoice::Ru => style::ui_font(Locale::Ru),
+                LanguageChoice::Tr => style::ui_font(Locale::Tr),
                 LanguageChoice::ZhCn => style::ui_font(Locale::ZhCn),
                 LanguageChoice::Ja => style::ui_font(Locale::Ja),
             };
@@ -176,7 +177,7 @@ impl Rustyard {
         };
         let generated = dates::day_in(self.locale(), &self.index.generated_at).unwrap_or_else(|| "–".to_string());
         let status = match self.locale() {
-            Locale::En | Locale::Ru => capitalize(t.sync_status(self.sync_status)),
+            Locale::En | Locale::Ru | Locale::Tr => t.capitalize(t.sync_status(self.sync_status)),
             Locale::ZhCn | Locale::Ja => t.sync_status(self.sync_status).to_string(),
         };
         column![

@@ -622,13 +622,6 @@ fn open_url(url: &str) -> bool {
     }
 }
 
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    c.next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default()
-}
-
 fn star_label(label: &str, stars: u64) -> String {
     if stars == 0 {
         label.to_string()
@@ -803,7 +796,7 @@ fn group_title<'a>(t: I18n, s: &str) -> text::Text<'a> {
 }
 
 fn caps<'a>(t: I18n, s: &str) -> text::Text<'a> {
-    faint(t, s.to_uppercase()).size(12.5).font(t.semibold_font())
+    faint(t, t.uppercase(s)).size(12.5).font(t.semibold_font())
 }
 
 fn hairline<'a>() -> Element<'a, Message> {

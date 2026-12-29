@@ -243,7 +243,11 @@ impl Rustyard {
         .padding([0, 14])
         .style(style::secondary)
         .on_press_maybe((!self.syncing).then_some(Message::Sync));
-        let row_width = if t.locale() == Locale::Ru { 880.0 } else { 760.0 };
+        let row_width = if matches!(t.locale(), Locale::Ru | Locale::Tr) {
+            880.0
+        } else {
+            760.0
+        };
         let compact = self.page_width() < row_width;
         let title = heading(t, t.sidebar_my_apps(), sub);
         let mut tools = row![check].spacing(10).align_y(Alignment::End);
@@ -361,7 +365,7 @@ impl Rustyard {
                         Method::Package { .. } => false,
                     };
                     actions = actions.push(slot(
-                        if t.locale() == Locale::Ru {
+                        if matches!(t.locale(), Locale::Ru | Locale::Tr) {
                             140.0
                         } else {
                             AUTO_UPDATE_SLOT
@@ -395,7 +399,11 @@ impl Rustyard {
                         }),
                     ));
                     actions = actions.push(slot(
-                        if t.locale() == Locale::Ru { 92.0 } else { UPDATE_SLOT },
+                        if matches!(t.locale(), Locale::Ru | Locale::Tr) {
+                            92.0
+                        } else {
+                            UPDATE_SLOT
+                        },
                         (update.is_some() || package).then(|| {
                             small(
                                 t,

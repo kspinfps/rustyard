@@ -66,7 +66,7 @@ impl I18n {
             "social" => self.category_social().to_string(),
             "system" => self.category_system().to_string(),
             "terminal" => self.category_terminal().to_string(),
-            other => super::capitalize(other),
+            other => self.capitalize(other),
         }
     }
 
@@ -207,6 +207,28 @@ impl I18n {
             LanguageChoice::ZhCn => Locale::ZhCn.native_name(),
             LanguageChoice::Ja => Locale::Ja.native_name(),
             LanguageChoice::Ru => Locale::Ru.native_name(),
+            LanguageChoice::Tr => Locale::Tr.native_name(),
+        }
+    }
+
+    pub(super) fn uppercase(self, s: &str) -> String {
+        match self.locale {
+            Locale::Tr => s
+                .chars()
+                .flat_map(|c| match c {
+                    'i' => 'İ'.to_uppercase(),
+                    other => other.to_uppercase(),
+                })
+                .collect(),
+            _ => s.to_uppercase(),
+        }
+    }
+
+    pub(super) fn capitalize(self, s: &str) -> String {
+        let mut chars = s.chars();
+        match chars.next() {
+            Some(first) => self.uppercase(&first.to_string()) + chars.as_str(),
+            None => String::new(),
         }
     }
 
@@ -258,6 +280,7 @@ impl I18n {
                 2..=4 => self.common_app_count_few(count),
                 _ => self.common_app_count_many(count),
             },
+            Locale::Tr => self.common_app_count_one(count),
             _ if count == 1 => self.common_app_count_one(count),
             _ => self.common_app_count_many(count),
         }
@@ -303,7 +326,7 @@ impl I18n {
 
     pub(super) fn decimal(self, value: f64) -> String {
         let text = format!("{value:.1}");
-        if self.locale == Locale::Ru {
+        if matches!(self.locale, Locale::Ru | Locale::Tr) {
             text.replace('.', ",")
         } else {
             text
@@ -323,7 +346,7 @@ impl I18n {
                 let mb = if *size > 0 {
                     let size = self.common_mb(self.decimal(*size as f64 / 1_048_576.0));
                     match self.locale {
-                        Locale::En | Locale::Ru => format!(" ({size})"),
+                        Locale::En | Locale::Ru | Locale::Tr => format!(" ({size})"),
                         Locale::ZhCn | Locale::Ja => format!("（{size}）"),
                     }
                 } else {
@@ -361,7 +384,7 @@ impl I18n {
     fn join_list<'a>(self, items: impl IntoIterator<Item = &'a str>, and: bool) -> String {
         let items: Vec<&str> = items.into_iter().collect();
         let sep = match self.locale {
-            Locale::En | Locale::Ru => ", ",
+            Locale::En | Locale::Ru | Locale::Tr => ", ",
             Locale::ZhCn | Locale::Ja => "、",
         };
         match items.as_slice() {
@@ -393,7 +416,7 @@ impl I18n {
             parts.push(self.needs_cov_unknown(self.feature_names(index, &c.unknown, true)));
         }
         let sep = match self.locale {
-            Locale::En | Locale::Ru => ", ",
+            Locale::En | Locale::Ru | Locale::Tr => ", ",
             Locale::ZhCn | Locale::Ja => "、",
         };
         parts.join(sep)
@@ -560,6 +583,7 @@ mod tests {
         assert!(MISSING_ZH_CN.is_empty(), "missing in zh-CN.toml: {MISSING_ZH_CN:?}");
         assert!(MISSING_RU.is_empty(), "missing in ru.toml: {MISSING_RU:?}");
         assert!(MISSING_JA.is_empty(), "missing in ja.toml: {MISSING_JA:?}");
+        assert!(MISSING_TR.is_empty(), "missing in tr.toml: {MISSING_TR:?}");
     }
 
     #[test]
@@ -606,6 +630,41 @@ mod tests {
     }
 
     #[test]
+    fn turkish_counts_keep_the_noun_singular() {
+        let tr = I18n::new(Locale::Tr);
+        assert_eq!(tr.app_count(1), "1 uygulama");
+        assert_eq!(tr.app_count(2), "2 uygulama");
+        assert_eq!(tr.app_count(21), "21 uygulama");
+        assert_eq!(tr.and_list(["a", "b", "c"]), "a, b ve c");
+        assert_eq!(
+            tr.apps_results_many(21, "Işık (deneme)"),
+            "“Işık (deneme)” için 21 sonuç"
+        );
+        assert_eq!(tr.decimal(2.5), "2,5");
+        assert_eq!(tr.common_mb(tr.decimal(2.5)), "2,5 MB");
+        let download = rustyard_core::install::Progress::Download {
+            done: 1_500_000,
+            total: 3_000_000,
+        };
+        assert_eq!(
+            super::super::progress_label_in(tr, "", Some(&download)),
+            "İndiriliyor 1,5 / 3,0 MB"
+        );
+    }
+
+    #[test]
+    fn turkish_uppercase_maps_dotted_and_dotless_i() {
+        let tr = I18n::new(Locale::Tr);
+        assert_eq!(tr.uppercase("Veri"), "VERİ");
+        assert_eq!(tr.uppercase("Sistem"), "SİSTEM");
+        assert_eq!(tr.uppercase("ışık"), "IŞIK");
+        assert_eq!(tr.capitalize("ışık"), "Işık");
+        assert_eq!(tr.capitalize("istanbul"), "İstanbul");
+        assert_eq!(I18n::en().uppercase("Veri"), "VERI");
+        assert_eq!(I18n::new(Locale::Ru).uppercase("установить"), "УСТАНОВИТЬ");
+    }
+
+    #[test]
     fn domain_helpers_localize_consistently() {
         let (en, zh, ja) = (I18n::new(Locale::En), I18n::new(Locale::ZhCn), I18n::new(Locale::Ja));
         assert_eq!(en.category("terminal"), "Terminal");
@@ -641,6 +700,8 @@ mod tests {
         assert_eq!(zh.language_choice(LanguageChoice::En), "English");
         assert_eq!(en.language_choice(LanguageChoice::ZhCn), "简体中文");
         assert_eq!(en.language_choice(LanguageChoice::Ja), "日本語");
+        assert_eq!(en.language_choice(LanguageChoice::Tr), "Türkçe");
+        assert_eq!(en.language_choice(LanguageChoice::Ru), "Русский");
     }
 
     #[test]
@@ -653,6 +714,10 @@ mod tests {
         assert_eq!(ru.ui_font(), en.ui_font());
         assert_eq!(ru.medium_font(), en.medium_font());
         assert_eq!(ru.semibold_font(), en.semibold_font());
+        let tr = I18n::new(Locale::Tr);
+        assert_eq!(tr.ui_font(), en.ui_font());
+        assert_eq!(tr.medium_font(), en.medium_font());
+        assert_eq!(tr.semibold_font(), en.semibold_font());
         assert_eq!(en.medium_font(), super::super::style::MEDIUM);
         assert_eq!(en.semibold_font(), super::super::style::SEMIBOLD);
 
@@ -706,6 +771,18 @@ mod tests {
                     "22 приложения",
                     "Мои приложения",
                     "1,5\u{a0}МБ",
+                ],
+            ),
+            (
+                I18n::new(Locale::Tr),
+                [
+                    "Türkçe",
+                    "Kur",
+                    "Kaldır",
+                    "Güncelle",
+                    "Yıldız",
+                    "Otomatik güncelle",
+                    "Veri · Sistem · ışık · 29 Aralık 2026",
                 ],
             ),
             (

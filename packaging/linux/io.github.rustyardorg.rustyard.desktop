@@ -2,11 +2,14 @@
 Type=Application
 Name=Rustyard
 GenericName=App Store
+GenericName[tr]=Uygulama mağazası
 Comment=Find, install and update applications written in Rust
+Comment[tr]=Rust ile yazılmış uygulamaları bulun, kurun ve güncelleyin
 Exec=rustyard
 Icon=io.github.rustyardorg.rustyard
 Terminal=false
 Categories=System;PackageManager;
 Keywords=rust;store;install;update;alternative;
+Keywords[tr]=rust;mağaza;kur;güncelle;alternatif;
 StartupNotify=true
 StartupWMClass=io.github.rustyardorg.rustyard

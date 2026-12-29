@@ -99,7 +99,7 @@ by more than 3 on the 0–255 scale. Add `--fail-on-diff` for a nonzero exit aft
 
 To exercise the error path, use `--scenario missing-button`, `--scenario blocked-action` or `--scenario timeout --timeout-ms 50`. Each should exit with an error and print the last frame path.
 
-The matrix renders nine desktop views in English, Simplified Chinese, Japanese and Russian at 1180×780 and 860×560, both themes and 100% and 150% scale. That produces 288 images. Windows adds 16 setup images at 480×360 for a total of 304. Use the same fonts as the desktop app for Chinese and Japanese, including Noto Sans CJK SC and JP on Linux. CI checks the JSON response and language switching on Windows. Select `gui_matrix` when running CI manually to download the full set from the workflow artifacts.
+The matrix renders nine desktop views in English, Simplified Chinese, Japanese, Russian and Turkish at 1180×780 and 860×560, both themes and 100% and 150% scale. That produces 360 images. Windows adds 20 setup images at 480×360 for a total of 380. Use the same fonts as the desktop app for Chinese and Japanese, including Noto Sans CJK SC and JP on Linux. CI checks the JSON response and language switching on Windows. Select `gui_matrix` when running CI manually to download the full set from the workflow artifacts.
 
 ### Layout Doctor
 
@@ -138,7 +138,7 @@ The check cannot tell whether an `EXTERNAL` comment is true. In review, ask whet
 
 Use the active `I18n` in the desktop app and Windows setup. Put the whole message in
 [`crates/rustyard/locales`](../crates/rustyard/locales). Add the same key and named placeholders to
-`en.toml`, `zh-CN.toml`, `ja.toml` and `ru.toml` in one change. Translators can reorder the placeholders.
+`en.toml`, `zh-CN.toml`, `ja.toml`, `ru.toml` and `tr.toml` in one change. Translators can reorder the placeholders.
 For example, use `t.settings_version(VERSION)` for the version. Read app names, counts, paths and
 other changing values from the registry or runtime state. Use IDs or enums for decisions so a
 translation change cannot change behavior.
