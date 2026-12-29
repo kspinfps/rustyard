@@ -182,6 +182,7 @@ An application Rustyard installed through a package manager shows up in My apps 
 ```
 rustyard                  # open the app
 rustyard search vscode
+rustyard search --category terminal       # browse apps in one category
 rustyard search terminal file manager --no-gui --license permissive
 rustyard search editor --need "vi mode"   # only apps known to have Vim keybindings
 rustyard resolve terminal with gpu and splits   # how search reads the words

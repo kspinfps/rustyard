@@ -129,6 +129,18 @@ pub fn start(window: &Window, document: &Document, system: &'static str) {
         .ok()
         .map(|url| url.search_params());
     let param = |key: &str| params.as_ref().and_then(|p| p.get(key)).unwrap_or_default();
+    let chips = |key: &str| {
+        let buttons = elements::<HtmlElement>(document.query_selector_all(&format!(".filters [data-{key}]")));
+        let requested = param(key);
+        let selected = buttons
+            .iter()
+            .filter_map(|button| data(button, key))
+            .find(|value| value == &requested)
+            .unwrap_or_default();
+        (buttons, RefCell::new(selected))
+    };
+    let (cat_chips, category) = chips("category");
+    let (os_chips, os) = chips("os");
     let fields: Vec<&HtmlInputElement> = [&input, &filter].into_iter().flatten().collect();
     let search = if fields.is_empty() {
         None
@@ -139,10 +151,10 @@ pub fn start(window: &Window, document: &Document, system: &'static str) {
         window: window.clone(),
         document: document.clone(),
         shelves: elements(document.query_selector_all(".shelf")),
-        cat_chips: elements(document.query_selector_all(".filters [data-category]")),
+        cat_chips,
         features,
         unknown: unknown_line(document),
-        os_chips: elements(document.query_selector_all(".filters [data-os]")),
+        os_chips,
         sort: by_id("sort").and_then(|el| el.dyn_into().ok()),
         sort_default: html("sort-default"),
         more: html("more"),
@@ -158,22 +170,15 @@ pub fn start(window: &Window, document: &Document, system: &'static str) {
         system,
         search,
         limit: Cell::new(PAGE),
-        category: RefCell::new(param("category")),
+        category,
         need: RefCell::new(need_ids(&param("need"))),
         include_unknown: Cell::new(param("include_unknown") == "1"),
-        os: RefCell::new(String::new()),
+        os,
         active: Cell::new(-1),
     });
     catalog.listen();
-    let category = catalog.category.borrow().clone();
-    if !catalog
-        .cat_chips
-        .iter()
-        .any(|c| data(c, "category").as_deref() == Some(&category))
-    {
-        catalog.category.replace(String::new());
-    }
     catalog.press_categories();
+    Catalog::press(&catalog.os_chips, "os", &catalog.os.borrow());
     catalog.start_features();
     if catalog.search.is_some() {
         match catalog.fields().find(|f| !f.value().is_empty()) {
@@ -183,6 +188,16 @@ pub fn start(window: &Window, document: &Document, system: &'static str) {
                     field.set_value(&param("q"));
                 }
             }
+        }
+    }
+    if let Some(sort) = &catalog.sort {
+        if sort.value().is_empty() {
+            sort.set_value(&param("sort"));
+            if sort.selected_index() < 0 {
+                sort.set_value("");
+            }
+        } else {
+            catalog.remember();
         }
     }
     catalog.show();
@@ -700,11 +715,15 @@ impl Catalog {
         };
         let q = self.query();
         let category = self.category.borrow().clone();
+        let os = self.os.borrow().clone();
+        let sort = self.sort.as_ref().map(HtmlSelectElement::value).unwrap_or_default();
         let need = self.need.borrow().join(",");
         let include_unknown = if self.include_unknown.get() { "1" } else { "" }.to_string();
         for (key, value) in [
             ("q", q),
             ("category", category),
+            ("os", os),
+            ("sort", sort),
             ("need", need),
             ("include_unknown", include_unknown),
         ] {
@@ -720,6 +739,7 @@ impl Catalog {
     }
 
     fn fresh(self: &Rc<Self>) {
+        self.remember();
         self.limit.set(PAGE);
         self.show();
     }
@@ -736,13 +756,11 @@ impl Catalog {
     }
 
     fn pick(self: &Rc<Self>, value: String) {
-        self.limit.set(PAGE);
         self.category.replace(value);
         self.press_categories();
         self.release_features_elsewhere();
         self.list_features();
-        self.remember();
-        self.show();
+        self.fresh();
     }
 
     fn feature_row(&self, id: &str) -> Option<&FeatureRow> {
@@ -888,7 +906,6 @@ impl Catalog {
     fn features_changed(self: &Rc<Self>) {
         self.press_features();
         self.list_features();
-        self.remember();
         self.fresh();
     }
 
@@ -1014,7 +1031,6 @@ impl Catalog {
             on(field, "input", move |_| {
                 c.mirror(&from);
                 c.list_features();
-                c.remember();
                 c.fresh();
             });
             if let Some(form) = field.form() {
@@ -1101,7 +1117,6 @@ impl Catalog {
             let c = self.clone();
             on(&u.button, "click", move |_| {
                 c.include_unknown.set(!c.include_unknown.get());
-                c.remember();
                 c.fresh();
             });
         }

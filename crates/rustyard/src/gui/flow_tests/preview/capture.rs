@@ -2,12 +2,23 @@ use super::*;
 
 impl Run {
     pub(super) fn reveal(&mut self, app: &mut Rustyard, screen: &str) -> Result<(), String> {
-        let Some(label) = self.opts.capture.as_deref() else {
+        let Some(label) = self.opts.capture.clone() else {
             return Ok(());
         };
-        let (bounds, clip) = self
+        let target = self
             .geometry
-            .target(label, self.opts.occurrence, self.opts.parent.unwrap_or(0))?;
+            .target(&label, self.opts.occurrence, self.opts.parent.unwrap_or(0))?;
+        self.reveal_target(app, screen, &label, target, &format!("focus-{screen}"))
+    }
+
+    pub(super) fn reveal_target(
+        &mut self,
+        app: &mut Rustyard,
+        screen: &str,
+        label: &str,
+        (bounds, clip): (Rectangle, Rectangle),
+        frame: &str,
+    ) -> Result<(), String> {
         if bounds.is_within(&clip.expand(0.5)) {
             return Ok(());
         }
@@ -19,7 +30,7 @@ impl Run {
             clip.center(),
             [Event::Mouse(mouse::Event::WheelScrolled { delta })],
         )?;
-        self.step(app, screen, &format!("focus-{screen}"))
+        self.step(app, screen, frame)
     }
 
     pub(super) fn crop(&self, label: &str) -> Result<(), String> {

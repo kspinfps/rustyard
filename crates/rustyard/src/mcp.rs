@@ -229,6 +229,11 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 _ => Err(format!("`{key}` is required")),
             }
         };
+        let category_filter = || match &args["category"] {
+            v if is_blank(v) => Ok(None),
+            Value::String(_) => category_named(&text("category")?).map(Some),
+            _ => Err("`category` must be a string".into()),
+        };
         if !TOOLS.iter().any(|t| t.name == name) {
             return Err(format!("unknown tool: {name}"));
         }
@@ -249,15 +254,18 @@ impl<R: BufRead, W: Write> Server<R, W> {
                     &strings(args, "without", MOST_NEEDED)?,
                 )
                 .map_err(|e| crate::cli::with_hint(e, "`list_features` lists them all."))?;
-                let text = match text("query") {
-                    Err(_) if !need.is_empty() && is_blank(&args["query"]) => String::new(),
-                    query => query?,
+                let category = category_filter()?;
+                let can_browse = !need.is_empty() || (category.is_some() && args["query"].is_string());
+                let text = if can_browse && is_blank(&args["query"]) {
+                    String::new()
+                } else {
+                    text("query")?
                 };
                 let query = search::Query {
                     text,
                     os: Some(self.ctx.host.platform.os),
                     filter: search_filter(args, self.ctx.host.platform.os)?,
-                    category: None,
+                    category: category.map(str::to_owned),
                     need,
                     without,
                     include_unknown: boolean(args, "include_unknown")?,
@@ -266,10 +274,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 Ok(self.search(&query, limit))
             }
             "list_features" => {
-                let category = match &args["category"] {
-                    v if is_blank(v) => None,
-                    _ => Some(category_named(&text("category")?)?),
-                };
+                let category = category_filter()?;
                 let index = &self.ctx.index;
                 Ok(Answer::data(json!(api::List::new(
                     index,
@@ -809,7 +814,8 @@ fn tools() -> Vec<Value> {
                 "search" => json!({
                     "type": "object",
                     "properties": {
-                        "query": { "type": "string", "description": "A program the user uses, an app name, or words such as \"terminal file manager\". Apps that match more of the words come first. Required unless `need` is given." },
+                        "query": { "type": "string", "description": "A program the user uses, an app name, or words such as \"terminal file manager\". Apps that match more of the words come first. Required unless `need` is given. Use an empty string to browse a category." },
+                        "category": { "type": "string", "enum": CATEGORIES, "description": "Only apps in this category." },
                         "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
                         "os_only": { "type": "boolean", "description": "Only apps Rustyard can install on this computer." },
                         "gui": { "type": "boolean", "description": "true: only desktop apps with a window. false: only ones without a window, such as terminal tools, services and libraries." },
@@ -950,6 +956,10 @@ mod tests {
             ]
         );
         let tools = &out[1]["result"]["tools"];
+        assert_eq!(
+            tools[0]["inputSchema"]["properties"]["category"]["enum"],
+            json!(CATEGORIES)
+        );
         assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
         assert!(
             tools[0]["inputSchema"].get("required").is_none(),
@@ -1031,6 +1041,41 @@ mod tests {
             .iter()
             .map(|i| i["id"].as_str().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn search_scopes_results_and_unknowns_to_one_category() {
+        let mut index = crate::cli::tests::featured();
+        index
+            .apps
+            .retain(|a| matches!(a.id(), "alacritty" | "wezterm" | "ripgrep" | "zed"));
+        let out = session_on(
+            "category",
+            Some(index),
+            &[
+                init(false),
+                call(1, "search", json!({ "category": " Terminal ", "need": ["splits"] })),
+                call(
+                    2,
+                    "search",
+                    json!({ "category": "terminal", "query": "", "without": ["splits"] }),
+                ),
+                call(3, "search", json!({ "category": "development", "query": "ripgrep" })),
+                call(4, "search", json!({ "category": "terminals", "query": "grep" })),
+                call(5, "search", json!({ "category": 7, "query": "grep" })),
+                call(6, "search", json!({ "category": "terminal" })),
+            ],
+        );
+        assert_eq!(items(&out[1]), ["wezterm"]);
+        assert_eq!(out[1]["result"]["structuredContent"]["features"]["unknown_left_out"], 1);
+        let mut without = items(&out[2]);
+        without.sort_unstable();
+        assert_eq!(without, ["alacritty", "ripgrep"]);
+        assert!(items(&out[3]).is_empty());
+        assert_eq!(out[5]["error"]["message"], "`category` must be a string");
+        for error in &out[4..] {
+            assert_eq!(error["error"]["code"], -32602, "{error}");
+        }
     }
 
     #[test]

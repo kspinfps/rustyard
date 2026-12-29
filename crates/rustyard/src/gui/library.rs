@@ -169,7 +169,7 @@ impl Rustyard {
         shown
     }
 
-    fn unmanaged_apps(&self) -> Option<Element<'_, Message>> {
+    fn unmanaged_apps(&self) -> (usize, Option<Element<'_, Message>>) {
         let t = self.t();
         let q = self.installed_query.trim().to_lowercase();
         let mut apps: Vec<(&App, &oxidize::Present)> = self
@@ -177,8 +177,9 @@ impl Rustyard {
             .iter()
             .filter(|p| self.unmanaged(&p.id).is_some())
             .filter_map(|p| Some((self.index.app(&p.id)?, p)))
-            .filter(|(a, _)| q.is_empty() || a.manifest.name.to_lowercase().contains(&q) || a.id().contains(&q))
             .collect();
+        let total = apps.len();
+        apps.retain(|(a, _)| q.is_empty() || a.manifest.name.to_lowercase().contains(&q) || a.id().contains(&q));
         apps.sort_by_key(|(a, _)| a.manifest.name.to_lowercase());
         let rows: Vec<Element<'_, Message>> = apps
             .into_iter()
@@ -208,7 +209,7 @@ impl Rustyard {
                 row![info, action].spacing(16).align_y(Alignment::Center).into()
             })
             .collect();
-        (!rows.is_empty()).then(|| {
+        let section = (!rows.is_empty()).then(|| {
             column![
                 column![
                     text(t.library_also_here()).size(17).font(t.semibold_font()),
@@ -219,7 +220,8 @@ impl Rustyard {
             ]
             .spacing(12)
             .into()
-        })
+        });
+        (total, section)
     }
 
     pub(super) fn installed<'a>(&'a self) -> Element<'a, Message> {
@@ -251,7 +253,9 @@ impl Rustyard {
         let compact = self.page_width() < row_width;
         let title = heading(t, t.sidebar_my_apps(), sub);
         let mut tools = row![check].spacing(10).align_y(Alignment::End);
-        if self.receipts.len() > 1 {
+        let (unmanaged_count, unmanaged) = self.unmanaged_apps();
+        let total = self.receipts.len() + unmanaged_count;
+        if total > 1 || !self.installed_query.is_empty() {
             tools = tools.push(
                 text_input(t.library_filter_placeholder(), &self.installed_query)
                     .font(t.ui_font())
@@ -331,11 +335,7 @@ impl Rustyard {
                 .style(style::callout(true)),
             );
         }
-        let unmanaged = self.unmanaged_apps();
-        if self.receipts.is_empty() {
-            if unmanaged.is_some() {
-                return col.push(unmanaged).into();
-            }
+        if total == 0 {
             return col
                 .push(empty(
                     t,
@@ -346,7 +346,7 @@ impl Rustyard {
                 .into();
         }
         let shown = self.installed_shown();
-        if shown.is_empty() {
+        if shown.is_empty() && unmanaged.is_none() {
             col = col.push(muted(t, t.library_no_match(&self.installed_query)).size(14));
         }
         let mut list_rows = Vec::new();

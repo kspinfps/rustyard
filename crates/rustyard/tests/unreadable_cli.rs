@@ -1223,6 +1223,25 @@ fn uninstalling_every_app_says_the_same_only_once() {
     assert_eq!(notes.len(), once.len(), "{}", said(&out));
 }
 
+#[test]
+fn search_browses_one_category_and_rejects_unknown_ones() {
+    let home = Home::new("search-category", "cargo");
+    let out = home.run(&["search", "--category", " Terminal ", "--json"]);
+    assert!(out.status.success(), "{}", said(&out));
+    let found: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let items = found["items"].as_array().unwrap();
+    assert!(!items.is_empty());
+    assert!(items.iter().all(|app| app["category"] == "terminal"));
+
+    let wrong = home.run(&["search", "--category", "terminals"]);
+    assert!(!wrong.status.success());
+    assert!(
+        stderr(&wrong).contains("unknown category `terminals`"),
+        "{}",
+        said(&wrong)
+    );
+}
+
 fn home_with_a_leftover_script(tag: &str) -> Home {
     let home = Home::new(tag, "cargo");
     home.write("receipts/ripgrep.toml", &receipt("ripgrep", "cargo"));

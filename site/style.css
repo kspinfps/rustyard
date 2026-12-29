@@ -280,10 +280,11 @@ h2 { font-size: 22px; line-height: 1.2; letter-spacing: -0.02em; margin: 40px 0 
 #get-macos:checked ~ .seg [for="get-linux"]::before, #get-windows:checked ~ .seg [for="get-linux"]::before, #get-linux:checked ~ .seg [for="get-windows"]::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; border-left: 1px solid color-mix(in srgb, var(--on-button) 22%, transparent); }
 .seg .os { width: 18px; height: 18px; fill: currentColor; }
 #get-macos:checked ~ .seg [for="get-macos"], #get-windows:checked ~ .seg [for="get-windows"], #get-linux:checked ~ .seg [for="get-linux"] {
-  display: none;
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;
 }
-#get-macos:focus-visible ~ .seg [for="get-macos"], #get-windows:focus-visible ~ .seg [for="get-windows"], #get-linux:focus-visible ~ .seg [for="get-linux"] {
-  outline: 2px solid var(--orange); outline-offset: -2px; opacity: 1;
+.install input:focus-visible ~ .seg {
+  outline: 2px solid var(--link); outline-offset: 2px;
 }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .install .go { grid-area: go; }

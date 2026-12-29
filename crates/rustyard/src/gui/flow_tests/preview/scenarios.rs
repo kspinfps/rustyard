@@ -1,4 +1,5 @@
 use super::*;
+use iced::keyboard::key::{Code, Named};
 
 impl Run {
     fn fresh(&mut self) -> Rustyard {
@@ -20,13 +21,7 @@ impl Run {
         }
         let input = self.geometry.input()?;
         self.click(&mut card, input)?;
-        self.events(
-            &mut card,
-            input.center(),
-            [Event::InputMethod(iced::advanced::input_method::Event::Commit(
-                "ripgrep".into(),
-            ))],
-        )?;
+        self.type_text(&mut card, input.center(), "ripgrep")?;
         self.step(&card, "search", "02-search")?;
         if card.query != "ripgrep" || card.found(1).0 == 0 {
             return Err("search input did not update results".into());
@@ -40,13 +35,30 @@ impl Run {
         if settings.locale() != self.opts.system || settings.config.language != LanguageChoice::System {
             return Err("system locale was not applied".into());
         }
-        let area = Rectangle::with_size(self.size);
+        self.open_languages(&mut settings, "04-options")?;
+        self.type_text(&mut settings, at, "no-such-language")?;
+        self.step(&settings, "settings", "04-no-results")?;
+        self.geometry
+            .locate(settings.t().settings_lang_no_results(), Rectangle::with_size(self.size))?;
+        self.events(
+            &mut settings,
+            at,
+            [Event::Keyboard(key_press(Named::Enter, Code::Enter, false))],
+        )?;
+        if settings.language_menu.is_none() {
+            return Err("Enter accepted an empty language list".into());
+        }
+        self.events(&mut settings, at, [Event::Keyboard(escape(false))])?;
+        self.step(&settings, "settings", "04-cancelled")?;
+        if settings.language_menu.is_some() || settings.config.language != LanguageChoice::System {
+            return Err("Escape did not dismiss the language menu without saving".into());
+        }
         for (choice, name) in [
             (LanguageChoice::Ru, "05-ru"),
             (LanguageChoice::En, "06-en"),
             (LanguageChoice::Ru, "07-ru"),
         ] {
-            self.select(&mut settings, choice, area, name)?;
+            self.select(&mut settings, choice, name)?;
             self.send(&mut card, Message::SetLanguage(choice))?;
             if card.detail.as_deref() != Some("ripgrep")
                 || card.page != Page::Discover
@@ -64,32 +76,56 @@ impl Run {
         if restarted.locale() != Locale::Ru || restarted.config.theme != self.opts.theme {
             return Err("language or theme was lost after restart".into());
         }
-        let row = self.geometry.locate("English", area)?;
-        let language_row = Rectangle {
-            y: row.y - 4.,
-            height: self.size.height - row.y + 4.,
-            ..area
-        };
-        self.select(&mut restarted, LanguageChoice::System, language_row, "09-system-en")
+        self.select(&mut restarted, LanguageChoice::System, "09-system-en")
     }
 
-    fn select(
-        &mut self,
-        app: &mut Rustyard,
-        choice: LanguageChoice,
-        area: Rectangle,
-        name: &str,
-    ) -> Result<(), String> {
-        let label = app.t().language_choice(choice);
-        let button = self.geometry.locate(label, area)?;
-        self.click(app, button)?;
+    pub(super) fn open_languages(&mut self, app: &mut Rustyard, name: &str) -> Result<(), String> {
+        let picker = self
+            .geometry
+            .locate(app.t().settings_language(), Rectangle::with_size(self.size))?;
+        self.click(app, picker)?;
         self.step(app, "settings", name)?;
-        if app.config.language != choice
+        if app.language_menu.is_none() {
+            return Err("language menu did not open".into());
+        }
+        Ok(())
+    }
+
+    fn select(&mut self, app: &mut Rustyard, choice: LanguageChoice, name: &str) -> Result<(), String> {
+        self.open_languages(app, &format!("{name}-options"))?;
+        let area = Rectangle::with_size(self.size);
+        if choice != LanguageChoice::System {
+            let locale = choice.resolve(app.system_locale);
+            let query = if choice == LanguageChoice::Ru {
+                locale.native_name()
+            } else {
+                locale.code()
+            };
+            self.type_text(app, area.center(), query)?;
+            self.step(app, "settings", &format!("{name}-search"))?;
+            if self.geometry.locate(app.t().settings_lang_system(), area).is_ok() {
+                return Err("language search did not filter the options".into());
+            }
+        }
+        let label = app.t().language_choice(choice);
+        let button = self.click_target(app, label)?;
+        if choice == LanguageChoice::En {
+            self.events(
+                app,
+                button.center(),
+                [Event::Keyboard(key_press(Named::Enter, Code::Enter, false))],
+            )?;
+        } else {
+            self.click(app, button)?;
+        }
+        self.step(app, "settings", name)?;
+        if app.language_menu.is_some()
+            || app.config.language != choice
             || app.locale() != choice.resolve(app.system_locale)
             || Config::load(&app.paths).language != choice
             || app.page != Page::Settings
         {
-            return Err(format!("click on {label:?} did not persist the expected language"));
+            return Err(format!("selecting {label:?} did not persist the expected language"));
         }
         Ok(())
     }
@@ -132,7 +168,7 @@ impl Run {
             self.send(&mut app, Message::Confirm)?;
         }
         if matches!(self.opts.scenario, Some(Scenario::Timeout)) {
-            self.drain(&app, Task::future(std::future::pending()))?;
+            self.drain(&mut app, Task::future(std::future::pending()))?;
         } else {
             self.geometry
                 .locate("__missing_button__", Rectangle::with_size(self.size))?;

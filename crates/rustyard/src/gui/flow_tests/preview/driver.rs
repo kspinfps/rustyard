@@ -157,6 +157,7 @@ impl Run {
             Message::Query(_) => "Query",
             Message::HideProgram(_) => "HideProgram",
             Message::ShowHiddenPrograms => "ShowHiddenPrograms",
+            Message::LanguageMenu(_) => "LanguageMenu",
             Message::SetLanguage(_) => "SetLanguage",
             Message::Cancel => "Cancel",
             other => return Err(format!("blocked unexpected message {other:?}")),
@@ -166,7 +167,7 @@ impl Run {
         self.drain(app, task)
     }
 
-    pub(super) fn drain(&mut self, app: &Rustyard, task: Task<Message>) -> Result<(), String> {
+    pub(super) fn drain(&mut self, app: &mut Rustyard, task: Task<Message>) -> Result<(), String> {
         let Some(mut pending) = iced_runtime::task::into_stream(task) else {
             return Ok(());
         };
@@ -198,6 +199,9 @@ impl Run {
                         }
                     }
                 }
+                Some(Some(Effect::Output(message @ Message::LanguageMenu(language_menu::Action::Show(_))))) => {
+                    self.process(app, message, "widget")?;
+                }
                 Some(Some(effect)) => return Err(format!("blocked unexpected runtime effect {effect:?}")),
             }
         }
@@ -225,6 +229,11 @@ impl Run {
                     &mut Shell::new(&mut messages),
                     &Rectangle::with_size(self.size),
                 );
+                if app.language_menu.is_some()
+                    && let Some(message) = language_menu::shortcut(event)
+                {
+                    messages.push(message);
+                }
             }
         }
         let count = messages.len();
@@ -232,6 +241,16 @@ impl Run {
             self.process(app, message, "widget")?;
         }
         Ok(count)
+    }
+
+    pub(super) fn type_text(&mut self, app: &mut Rustyard, at: Point, text: &str) -> Result<usize, String> {
+        self.events(
+            app,
+            at,
+            [Event::InputMethod(iced::advanced::input_method::Event::Commit(
+                text.into(),
+            ))],
+        )
     }
 
     pub(super) fn click(&mut self, app: &mut Rustyard, bounds: Rectangle) -> Result<usize, String> {

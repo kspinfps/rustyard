@@ -63,6 +63,8 @@ pub enum Command {
         /// Only apps Rustyard can install on this computer.
         #[arg(long)]
         os_only: bool,
+        #[arg(long, help = "Only apps in this category, such as terminal")]
+        category: Option<String>,
         /// Only this kind of project: application, library or framework.
         #[arg(long, value_parser = parse_kind)]
         kind: Option<Kind>,
@@ -825,6 +827,7 @@ pub fn run(cmd: Command) -> Result<()> {
             gui,
             no_gui,
             os_only,
+            category,
             kind,
             license,
             need,
@@ -848,7 +851,7 @@ pub fn run(cmd: Command) -> Result<()> {
                     kind,
                     license,
                 },
-                category: None,
+                category: category_filter(category.as_deref())?.map(str::to_owned),
                 need,
                 without,
                 include_unknown,
@@ -939,12 +942,7 @@ pub fn run(cmd: Command) -> Result<()> {
             }
         }
         Command::Features { category, json } => {
-            let category = category
-                .as_deref()
-                .filter(|c| !c.trim().is_empty())
-                .map(category_named)
-                .transpose()
-                .map_err(rustyard_core::Error::new)?;
+            let category = category_filter(category.as_deref())?;
             let features = api::features_for(&ctx.index, category);
             if json {
                 return print_json(&api::List::new(&ctx.index, features));
@@ -1511,6 +1509,13 @@ fn features_named(index: &Index, names: &[String], flag: &str, most: usize) -> R
         .map_err(|e| rustyard_core::Error::new(format!("{e}. `rustyard features` lists them all.")))
 }
 
+fn category_filter(name: Option<&str>) -> Result<Option<&'static str>> {
+    name.filter(|c| !c.trim().is_empty())
+        .map(category_named)
+        .transpose()
+        .map_err(rustyard_core::Error::new)
+}
+
 pub(crate) fn category_named(name: &str) -> std::result::Result<&'static str, String> {
     let name = name.trim().to_lowercase();
     CATEGORIES
@@ -1551,9 +1556,16 @@ fn coverage_tag(index: &Index, c: &api::Coverage) -> String {
 
 fn nothing_found(index: &Index, q: &search::Query) -> String {
     if q.need.is_empty() {
-        return format!("Nothing found for \"{}\".", q.text.trim());
+        return match (&q.category, q.text.trim()) {
+            (Some(category), "") => format!("No matching apps in {category}."),
+            (Some(category), text) => format!("Nothing found for \"{text}\" in {category}."),
+            (None, text) => format!("Nothing found for \"{text}\"."),
+        };
     }
-    let narrowed = !q.text.trim().is_empty() || !q.without.is_empty() || q.filter != search::Filter::default();
+    let narrowed = !q.text.trim().is_empty()
+        || q.category.is_some()
+        || !q.without.is_empty()
+        || q.filter != search::Filter::default();
     wording::nothing_known(index, &q.need, narrowed)
 }
 
@@ -2147,6 +2159,13 @@ applies_to = ["terminal"]
             nothing_found(&index, &filtered),
             "No app known to have Vim keybindings matches this search."
         );
+        let mut terminal = search::Query {
+            category: Some("terminal".into()),
+            ..q.clone()
+        };
+        assert_eq!(nothing_found(&index, &terminal), nothing_found(&index, &filtered));
+        terminal.need.clear();
+        assert_eq!(nothing_found(&index, &terminal), "No matching apps in terminal.");
         assert!(unknown_line(&index, &search::find(&index, &query(&index, "", &[], false)), &q).is_none());
     }
 

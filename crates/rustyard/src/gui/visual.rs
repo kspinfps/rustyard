@@ -122,7 +122,7 @@ impl Geometry {
     pub(crate) fn locate(&self, label: &str, area: Rectangle) -> Result<Rectangle, String> {
         unique(
             &format!("label {label:?} in {area:?}"),
-            self.labels
+            self.labels[self.foreground.0..]
                 .iter()
                 .filter(|l| l.text == label)
                 .filter_map(|l| l.visible)
@@ -173,7 +173,7 @@ impl Geometry {
     }
 
     pub(crate) fn actions(&self, mut clickable: impl FnMut(iced::Point) -> bool) -> Vec<Value> {
-        self.labels
+        self.labels[self.foreground.0..]
             .iter()
             .filter_map(|label| {
                 let at = label.visible?.center();
@@ -324,7 +324,7 @@ fn a_narrow_button_reports_the_actual_paragraph_overflow() {
 }
 
 #[test]
-fn a_dialog_excludes_background_geometry_from_the_layout_check() {
+fn a_dialog_excludes_background_labels_from_layout_and_interaction() {
     let mut geometry = Geometry::default();
     let bounds = Rectangle::with_size(Size::new(80.0, 20.0));
     geometry.text(None, bounds, "Behind");
@@ -333,6 +333,11 @@ fn a_dialog_excludes_background_geometry_from_the_layout_check() {
     assert!(geometry.foreground_json().is_none());
     geometry.container(Some(&Id::new(DIALOG)), bounds);
     geometry.text(None, bounds, "In front");
+    assert!(geometry.locate("Behind", bounds).is_err());
+    assert_eq!(geometry.locate("In front", bounds), Ok(bounds));
+    let actions = geometry.actions(|_| true);
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0]["label"], "In front");
     let front = geometry.foreground_json().unwrap();
     assert_eq!(front["texts"].as_array().unwrap().len(), 1);
     assert_eq!(front["texts"][0]["text"], "In front");

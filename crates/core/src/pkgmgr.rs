@@ -598,7 +598,24 @@ fn scoop_has(pkg: &str) -> bool {
     std::env::var_os("SCOOP")
         .map(PathBuf::from)
         .or_else(|| Some(dirs::home_dir()?.join("scoop")))
-        .is_some_and(|s| s.join("apps").join(pkg).exists())
+        .is_some_and(|s| scoop_installed(&s.join("apps").join(pkg)))
+}
+
+fn scoop_installed(dir: &std::path::Path) -> bool {
+    let Ok(entries) = dir.read_dir() else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        let path = entry.path();
+        if name == "current" {
+            return path.join("scoop-manifest.json").is_file() || path.join("manifest.json").is_file();
+        }
+        if name.starts_with('_') && name.contains(".old") {
+            return false;
+        }
+        path.join("scoop-install.json").is_file() || path.join("install.json").is_file()
+    })
 }
 
 fn query(program: &str, args: &[&str]) -> Option<String> {
@@ -859,6 +876,33 @@ mod tests {
         assert_eq!(read(Cargo, "rustyard", cargo).as_deref(), Some("v0.5.0"));
         assert_eq!(read(Cargo, "ripgrep", cargo), None);
         assert_eq!(read(Homebrew, "ripgrep", "Error: No such keg"), None);
+    }
+
+    #[test]
+    fn scoop_needs_a_manifest_or_a_version_record() {
+        use std::fs;
+
+        let dir = crate::archive::tests::temp_dir("scoop");
+        assert!(!scoop_installed(&dir));
+        for name in ["current", "_1.0.old.1", "1.0"] {
+            fs::create_dir(dir.join(name)).unwrap();
+        }
+        fs::write(dir.join("_1.0.old.1/install.json"), "{}").unwrap();
+        assert!(!scoop_installed(&dir));
+
+        for file in ["manifest.json", "scoop-manifest.json"] {
+            let path = dir.join("current").join(file);
+            fs::write(&path, r#"{"version":"1.0"}"#).unwrap();
+            assert!(scoop_installed(&dir));
+            fs::remove_file(path).unwrap();
+        }
+        for file in ["install.json", "scoop-install.json"] {
+            let path = dir.join("1.0").join(file);
+            fs::write(&path, "{}").unwrap();
+            assert!(scoop_installed(&dir));
+            fs::remove_file(path).unwrap();
+        }
+        fs::remove_dir_all(dir).ok();
     }
 
     #[test]

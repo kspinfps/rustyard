@@ -524,6 +524,35 @@ mod tests {
     }
 
     #[test]
+    fn escape_returns_to_the_filtered_results_before_closing_the_feature_menu() {
+        let mut app = opened();
+        app.walk = None;
+        let _ = app.update(Message::Query("terminal".into()));
+        let _ = app.update(Message::ToggleFeatures);
+        let _ = app.update(Message::FindFeature("split".into()));
+        let _ = app.update(Message::Need("splits".into()));
+        let results = listed(&app);
+        app.released_at.set(120.0);
+        let _ = app.update(Message::Open(results[0].clone()));
+        assert!(app.detail.is_some());
+
+        let back = app.update(Message::Escape);
+        assert!(app.detail.is_none());
+        assert_eq!(back.units(), 1);
+        assert_eq!(app.list_offset, 120.0);
+        assert_eq!(app.query, "terminal");
+        assert_eq!(app.need, ["splits"]);
+        assert_eq!(listed(&app), results);
+        assert!(app.features_open);
+        assert_eq!(app.feature_find, "split");
+
+        let _ = app.update(Message::Escape);
+        assert!(!app.features_open);
+        assert!(app.feature_find.is_empty());
+        assert_eq!(app.need, ["splits"]);
+    }
+
+    #[test]
     fn the_menu_counts_only_claims_for_this_system() {
         let mut app = opened();
         app.host.platform.os = Os::Windows;

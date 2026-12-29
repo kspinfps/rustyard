@@ -99,11 +99,20 @@ fn receipt(id: &str, replaces: &[(&str, NameMode)]) -> Receipt {
 }
 
 fn escape(repeat: bool) -> iced::keyboard::Event {
+    use iced::keyboard::key::{Code, Named};
+    key_press(Named::Escape, Code::Escape, repeat)
+}
+
+fn key_press(
+    named: iced::keyboard::key::Named,
+    code: iced::keyboard::key::Code,
+    repeat: bool,
+) -> iced::keyboard::Event {
     use iced::keyboard::{Event, Key, Location, Modifiers, key};
     Event::KeyPressed {
-        key: Key::Named(key::Named::Escape),
-        modified_key: Key::Named(key::Named::Escape),
-        physical_key: key::Physical::Code(key::Code::Escape),
+        key: Key::Named(named),
+        modified_key: Key::Named(named),
+        physical_key: key::Physical::Code(code),
         location: Location::Standard,
         modifiers: Modifiers::empty(),
         text: None,
@@ -257,6 +266,83 @@ fn a_new_index_looks_for_replaceable_programs_again() {
     let without = app.update(Message::Synced(Ok(None))).units();
     let with = app.update(Message::Synced(Ok(Some(index)))).units();
     assert_eq!(with, without + 2, "a new scan and a cleanup of the logos");
+}
+
+fn my_apps_view(app: &Rustyard) -> (usize, BTreeSet<String>) {
+    use iced::advanced::{Layout, layout, widget::Tree};
+    let renderer = visual::software_renderer();
+    let mut view = app.installed();
+    let mut tree = Tree::new(&view);
+    let widget = view.as_widget_mut();
+    let limits = layout::Limits::new(iced::Size::ZERO, chrome::MIN_SIZE);
+    let node = widget.layout(&mut tree, &renderer, &limits);
+    let mut geometry = visual::Geometry::from_tree(&tree, chrome::MIN_SIZE);
+    widget.operate(&mut tree, Layout::new(&node), &renderer, &mut geometry);
+    let frame = geometry.json();
+    let labels = frame["texts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["text"].as_str().unwrap().to_owned());
+    (frame["inputs"].as_array().unwrap().len(), labels.collect())
+}
+
+fn present(id: &str) -> oxidize::Present {
+    oxidize::Present {
+        id: id.into(),
+        manager: Manager::Cargo,
+        package: id.into(),
+    }
+}
+
+#[test]
+fn my_apps_keeps_the_filter_editable_after_uninstalling_the_match() {
+    let (_home, mut app) = opened("filter-uninstall");
+    app.receipts = vec![receipt("ripgrep", &[]), receipt("bat", &[])];
+    receipts::save(&app.paths, &app.receipts[1]).unwrap();
+    let _ = app.update(Message::FilterInstalled("rip".into()));
+    assert_eq!(my_apps_view(&app).0, 1);
+    let _ = app.update(Message::Uninstalled("ripgrep".into(), Ok(String::new())));
+    let (inputs, labels) = my_apps_view(&app);
+    assert_eq!(inputs, 1);
+    assert!(labels.contains(&app.t().library_no_match("rip")));
+    let _ = app.update(Message::FilterInstalled(String::new()));
+    let (inputs, labels) = my_apps_view(&app);
+    assert_eq!(inputs, 0);
+    assert!(labels.contains("bat"));
+}
+
+#[test]
+fn my_apps_includes_matches_found_on_this_computer() {
+    let (_home, mut app) = opened("filter-here");
+    app.receipts = vec![receipt("bat", &[])];
+    let _ = app.update(Message::Present(vec![present("bat")]));
+    assert_eq!(my_apps_view(&app).0, 0);
+    let _ = app.update(Message::Present(vec![present("ripgrep")]));
+    assert_eq!(my_apps_view(&app).0, 1);
+    let _ = app.update(Message::FilterInstalled("RIP".into()));
+    let (inputs, labels) = my_apps_view(&app);
+    assert!(labels.contains(app.t().library_also_here()));
+    assert!(labels.contains(&app.index.app("ripgrep").unwrap().manifest.name));
+    assert!(!labels.contains("bat"));
+    assert!(!labels.contains(&app.t().library_no_match("RIP")));
+    assert_eq!(inputs, 1);
+}
+
+#[test]
+fn my_apps_can_filter_apps_found_here_without_receipts() {
+    let (_home, mut app) = opened("filter-present");
+    let _ = app.update(Message::Present(vec![present("bat"), present("ripgrep")]));
+    assert_eq!(my_apps_view(&app).0, 1);
+    let _ = app.update(Message::FilterInstalled("missing".into()));
+    let (inputs, labels) = my_apps_view(&app);
+    assert_eq!(inputs, 1);
+    assert!(labels.contains(&app.t().library_no_match("missing")));
+    assert!(!labels.contains(app.t().library_empty_title()));
+    let _ = app.update(Message::UsePackageManagers(false));
+    let (inputs, labels) = my_apps_view(&app);
+    assert_eq!(inputs, 1);
+    assert!(labels.contains(app.t().library_empty_title()));
 }
 
 #[test]

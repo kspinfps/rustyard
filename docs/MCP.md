@@ -29,7 +29,7 @@ Any other client: run `rustyard mcp` as a stdio MCP server.
 
 | Tool | What it does | Changes your computer |
 |---|---|---|
-| `search` | Search the registry. A program name (`vscode`, `grep`) finds what replaces it. Words that name a feature rank by it. Takes `os_only`, `gui`, `kind` and `license`, and [features](#features) in `need`, `without` and `include_unknown`. | No |
+| `search` | Search the registry. A program name (`vscode`, `grep`) finds what replaces it. Words that name a feature rank by it. Takes `category`, `os_only`, `gui`, `kind` and `license`, and [features](#features) in `need`, `without` and `include_unknown`. | No |
 | `info` | One app: what it replaces, platforms, license, [features](API.md#features), release files with SHA-256, and what installing would do here. | No |
 | `list_features` | The features apps can be searched and compared by, for one `category` or all. | No |
 | `resolve_features` | How search reads words such as "terminal with gpu rendering and vi mode" as features, without searching. | No |
@@ -66,6 +66,7 @@ It runs on the same Cloudflare Worker as the [REST API](API.md).
 
 Both servers search and compare apps by feature, such as GPU rendering or Vim keybindings, the same way. Turning words into features is deterministic: the words are matched against the feature names and aliases in the registry. Rustyard calls no AI model or other service to do it. [How Rustyard works](HOW-IT-WORKS.md#search) has the rules.
 
+- To browse one category, pass `{"query": "", "category": "terminal"}`. The category also limits other languages' results in `also` and the count in `features.unknown_left_out`.
 - `resolve_features` shows how the user's words read: `features` they name, `without` for features they ask to leave out ("without ai"), and `other_words`. Empty `text` gives empty lists. A query that is exactly a program's name ("visual studio code", "grep") names no features.
 - In a search, words that name a feature already rank apps: those known to have it higher, and those known to lack it or only planning it lower. `features.read` lists them. Features the words ask to leave out are in `features.read_without`, and apps known to have them rank lower. Neither leaves an app out.
 - `need` is strict: only apps known to have every needed feature, at least in part, are listed. Few apps have claims yet, so both servers tell agents to put feature words in `query` and use `need` only when the user insists. `without` leaves out apps known to have a feature. Both take ids, names or aliases as a JSON array, at most 10 each, and cannot name the same feature. `query` may be empty when `need` is given.

@@ -24,6 +24,7 @@ fn wide<'a>(t: I18n, label: impl text::IntoFragment<'a>, style: ButtonStyle) -> 
 
 const CARD_HEIGHT: f32 = 302.0;
 const CARD_MIN: f32 = 280.0;
+const DETAILS_WIDTH: f32 = 300.0;
 const GAP: f32 = 18.0;
 const HEADING_SIZE: f32 = 21.0;
 const FOR_SIZE: f32 = 17.0;
@@ -497,12 +498,18 @@ impl Rustyard {
             .size(13.5)
             .font(t.ui_font())
         ]
-        .spacing(16)
+        .spacing(8)
         .align_y(Alignment::Center);
         if app.meta.rust_percent > 0 {
-            meta = meta.push(muted(t, t.apps_rust_pct(app.meta.rust_percent, app.language())).size(13.5));
+            meta = meta.push(
+                muted(t, t.apps_rust_pct(app.meta.rust_percent, app.language()))
+                    .size(13.5)
+                    .line_height(1.1),
+            );
         }
-        meta = meta.push(Space::new().width(FILL)).push(self.action(app));
+        let meta = row![meta.width(FILL), self.action(app)]
+            .spacing(8)
+            .align_y(Alignment::Center);
         let logo = self.framed(app.id(), &app.manifest.name, 46.0);
         let notes = self.coverage_parts(app, ((width - 44.0) / 9.0) as usize);
         let body = card_body(t, app, (&old, rel), width, logo, meta, notes);
@@ -1849,7 +1856,11 @@ impl Rustyard {
         let stack_columns = self.page_width() < 760.0;
         let side = column![self.app_details(app, receipt), donate(t, app), self.found_here(app)]
             .spacing(16)
-            .width(if stack_columns { FILL } else { Length::Fixed(300.0) });
+            .width(if stack_columns {
+                FILL
+            } else {
+                Length::Fixed(DETAILS_WIDTH)
+            });
         let body: Element<'_, Message> = if stack_columns {
             column![main, side].spacing(32).into()
         } else {
@@ -1860,7 +1871,7 @@ impl Rustyard {
             actions,
             (!notices.is_empty()).then(|| Column::with_children(notices).spacing(10)),
             answer,
-            self.stats(app),
+            self.stats(app, stack_columns),
             body,
             (!apart).then(|| self.more_in_category(app))
         ]
@@ -1967,27 +1978,27 @@ impl Rustyard {
         .into()
     }
 
-    fn stats<'a>(&self, app: &'a App) -> Element<'a, Message> {
+    fn stats<'a>(&self, app: &'a App, compact: bool) -> Element<'a, Message> {
         let t = self.t();
         let locale = self.locale();
         let words = |value: String| -> Element<'a, Message> {
             text(value)
                 .size(20)
                 .font(t.semibold_font())
-                .wrapping(text::Wrapping::None)
+                .wrapping(text::Wrapping::WordOrGlyph)
                 .into()
         };
-        let cell = |label: &str, value: Element<'a, Message>, sub: String| -> Element<'a, Message> {
+        let cell = |label: &str, value: Element<'a, Message>, sub: String, width| -> Element<'a, Message> {
             column![
-                caps(t, label),
+                caps(t, label).wrapping(text::Wrapping::WordOrGlyph),
                 value,
-                faint(t, sub).size(12.5).wrapping(text::Wrapping::None),
+                faint(t, sub).size(12.5).wrapping(text::Wrapping::WordOrGlyph),
             ]
             .spacing(3)
-            .width(FILL)
-            .clip(true)
+            .width(width)
             .into()
         };
+        let short = if compact { Length::Shrink } else { FILL };
         let line = || container(Space::new()).width(1).height(48).style(style::rule);
         let systems: Vec<&str> = Os::ALL
             .into_iter()
@@ -2006,15 +2017,17 @@ impl Rustyard {
             cell(
                 t.apps_stat_stars(),
                 starred(short_number(app.meta.stars), 20.0, t.semibold_font()).into(),
-                t.apps_stat_on_github().into()
+                t.apps_stat_on_github().into(),
+                short
             ),
             line(),
-            cell(t.apps_stat_version(), words(version.to_string()), released),
+            cell(t.apps_stat_version(), words(version.to_string()), released, FILL),
             line(),
             cell(
                 app.language(),
                 words(t.common_percent(app.meta.rust_percent)),
-                t.apps_stat_of_code().into()
+                t.apps_stat_of_code().into(),
+                short
             ),
             line(),
             cell(
@@ -2028,10 +2041,11 @@ impl Rustyard {
                     "–".into()
                 } else {
                     systems.join(" · ")
-                }
+                },
+                FILL
             ),
         ]
-        .spacing(18)
+        .spacing(if compact { 8 } else { 14 })
         .padding([14, 4])
         .align_y(Alignment::Center);
         column![hairline(), strip, hairline()].into()
@@ -2042,21 +2056,30 @@ impl Rustyard {
         let locale = self.locale();
         let fact = |k: &'a str, v: Element<'a, Message>| -> Element<'a, Message> {
             row![
-                faint(t, k).size(13).width(Length::FillPortion(2)),
-                container(v).width(Length::FillPortion(3)).align_x(Alignment::End)
+                faint(t, k)
+                    .size(13)
+                    .width(Length::FillPortion(4))
+                    .wrapping(text::Wrapping::WordOrGlyph),
+                container(v).width(Length::FillPortion(5)).align_x(Alignment::End)
             ]
             .spacing(10)
             .padding([7, 0])
             .align_y(Alignment::Center)
             .into()
         };
-        let value = |s: String| -> Element<'a, Message> { t.text(s).size(13.5).align_x(Alignment::End).into() };
+        let value = |s: String| -> Element<'a, Message> {
+            t.text(s)
+                .size(13.5)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .align_x(Alignment::End)
+                .into()
+        };
         let repo = app.manifest.repository.trim_start_matches("https://");
         let mut rows = column![
             text(t.apps_details_title()).size(15).font(t.semibold_font()),
             fact(
                 t.apps_detail_source(),
-                button(t.text(repo.trim_start_matches("github.com/").to_string()).size(13.5))
+                button(value(repo.trim_start_matches("github.com/").to_string()))
                     .padding(0)
                     .style(style::link)
                     .on_press(Message::Url(app.manifest.repository.clone()))
@@ -2851,6 +2874,57 @@ mod tests {
     fn opened(name: &str) -> Rustyard {
         let dir = std::env::temp_dir().join(format!("rustyard-gui-{name}-{}", std::process::id()));
         Rustyard::boot_in(Paths::under(dir)).0
+    }
+
+    fn check_text(mut view: Element<'_, Message>, room: Size, renderer: &iced::Renderer) -> visual::Geometry {
+        let mut tree = widget::Tree::new(&view);
+        let limits = layout::Limits::new(Size::ZERO, room);
+        let node = view.as_widget_mut().layout(&mut tree, renderer, &limits);
+        let mut geometry = visual::Geometry::from_tree(&tree, room);
+        view.as_widget_mut()
+            .operate(&mut tree, Layout::new(&node), renderer, &mut geometry);
+        assert_eq!(geometry.json()["warnings"], serde_json::json!([]), "{room:?}");
+        geometry
+    }
+
+    #[test]
+    fn translated_actions_fit_the_smallest_card() {
+        let mut app = opened("card-actions");
+        let mut entry = app.index.app("ripgrep").unwrap().clone();
+        entry.meta.stars = 123_456;
+        entry.meta.rust_percent = 100;
+        let room = Size::new(CARD_MIN, CARD_HEIGHT);
+        for locale in Locale::ALL {
+            app.system_locale = locale;
+            let renderer = visual::renderer_for(app.t().ui_font());
+            let geometry = check_text(app.card(&entry, None, CARD_MIN), room, &renderer);
+            geometry
+                .locate(app.t().common_install(), Rectangle::with_size(room))
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn translated_stats_and_details_fit_their_columns() {
+        let mut app = opened("card-stats");
+        let mut entry = app.index.app("ripgrep").unwrap().clone();
+        entry.meta.latest_version = Some("20240203-110809-5046fc22".into());
+        for locale in Locale::ALL {
+            app.system_locale = locale;
+            let renderer = visual::renderer_for(app.t().ui_font());
+            for (window, compact) in [(chrome::MIN_SIZE, true), (chrome::SIZE, false)] {
+                let room = Size::new(page_width(window.width), window.height);
+                let stats = check_text(app.stats(&entry, compact), room, &renderer);
+                stats
+                    .locate(app.t().apps_stat_this_computer(), Rectangle::with_size(room))
+                    .unwrap();
+            }
+            check_text(
+                app.app_details(&entry, None),
+                Size::new(DETAILS_WIDTH, 1000.0),
+                &renderer,
+            );
+        }
     }
 
     #[test]

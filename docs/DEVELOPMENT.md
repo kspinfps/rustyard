@@ -43,6 +43,7 @@ cargo xtask gui-preview --list --json
 cargo xtask gui-preview --screen settings --locale ja --json
 cargo xtask gui-preview --screen search --query "text editor" --locale en --json
 cargo xtask gui-preview --screen card --app bat --step scroll:400 --locale zh-CN --json
+cargo xtask gui-preview --screen settings --locale en --step click:Language --json
 cargo xtask gui-preview --screen settings --locale ja --step click:English --json
 cargo xtask gui-preview --screen batch --step cancel --json
 ```
@@ -52,6 +53,8 @@ For agents, `--json` reserves stdout for a single JSON object. The initial frame
 Use `--list` for identifiers from the embedded catalog. `--locale` sets the simulated system language, just like `--system`. The search and card defaults are `grep` and `ripgrep`. Each run starts with fresh fixtures. Setup is a read-only Windows preview.
 
 Repeat `--step` to build a sequence. Use `click:LABEL` for a unique visible text or `at:X,Y` for a logical point from `state.actions` in the previous frame. For example, two controls can have the same System label. Use `scroll:400` to scroll down or `scroll:-400` to scroll up, `back` to leave a card, and `cancel` to click the dialog's Cancel button. A clickable label may initiate a blocked action. The driver rejects messages such as opening a URL, installing software or changing the system.
+
+In Settings, click the Language label to inspect the dropdown. A direct click on a hidden language name such as `click:English` opens the dropdown first. While the menu is open, clicks and captures by label target only its options. The driver scrolls the requested option into view when the list is long.
 
 ### Smart Capture
 
@@ -76,7 +79,7 @@ cargo xtask gui-preview --scenario all --matrix
 
 Each invocation prints a new run directory. Open a PNG to see the iced view. Its JSON lists the logical window size, scale, theme, selected and resolved languages, screen, query, item count, visible text rectangles, scroll offsets and clickable labels found by hit testing. Points and rectangles use logical pixels. A text overflow warning means the paragraph needs more room than its layout box. Check the image because the text can extend into padding. The locator rejects missing or ambiguous visible labels.
 
-The default scenario scrolls the catalog, enters a search through the text input and opens a fixture card. It clicks the language controls in Settings and replays the choices on the card to check that navigation and the query survive. It reloads the saved config with an English system locale and clicks System. The batch scenario checks all 21 selected IDs before clicking Cancel.
+The default scenario scrolls the catalog, enters a search through the text input and opens a fixture card. In Settings it dismisses an empty language search with Escape, searches by native name and locale code, and selects results by click and Enter. It replays the choices on the card to check that navigation and the query survive, then reloads the saved config with an English system locale and clicks System. The batch scenario checks all 21 selected IDs before clicking Cancel.
 
 `events.jsonl` distinguishes widget events from messages sent directly to the model. The driver uses Tiny-Skia, the embedded index, fixture plans and an isolated, temporary profile. It skips startup probes, restricts messages before update, and processes only widget operations from the iced task queue. The desktop app and CLI have no preview switch. Native Windows dialogs, assistive technology and GPU rendering still need separate checks.
 
